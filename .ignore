@@ -1,0 +1,7 @@
+/build/
+/cmake-build-*/
+/_deps/
+/node_modules/
+/.venv/
+/__pycache__/
+/third_parties/
