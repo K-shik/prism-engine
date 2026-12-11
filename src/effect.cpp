@@ -100,32 +100,6 @@ image rgbThreshold(const image &img) {
     return result;
 }
 
-static inline std::vector<std::vector<float>> genKernel(int radius) {
-    int kernelSize = 2 * radius + 1;
-    int center = kernelSize / 2;
-    std::vector<std::vector<float>> kernel(kernelSize, std::vector<float>(kernelSize));
-
-    float weightSum = 0.0f;
-    float sigma = radius / 2.0f;
-    for (int y = 0; y < kernelSize; y++) {
-        for (int x = 0; x < kernelSize; x++) {
-            int offsetX = x - center;
-            int offsetY = y - center;
-            float weight = std::exp(-(std::pow(offsetX, 2) + std::pow(offsetY, 2)) /
-                                    (2.0f * std::pow(sigma, 2)));
-            kernel[y][x] = weight;
-            weightSum += weight;
-        }
-    }
-
-    for (int y = 0; y < kernelSize; y++) {
-        for (int x = 0; x < kernelSize; x++) {
-            kernel[y][x] /= weightSum;
-        }
-    }
-    return kernel;
-}
-
 static inline std::vector<float> gen1DGaussKernel(int radius) {
     int kernelSize = 2 * radius + 1;
     int center = kernelSize / 2;
@@ -145,7 +119,7 @@ static inline std::vector<float> gen1DGaussKernel(int radius) {
     return kernel;
 }
 
-image sepGaussBlur(const image &img, int radius) {
+image sepGaussBlur(const image &img, std::size_t radius) {
     if (radius < 1) {
         throw std::invalid_argument("INVLID RADIUS");
     }
@@ -197,35 +171,49 @@ image sepGaussBlur(const image &img, int radius) {
     return result;
 }
 
-image gaussBlur(const image &img, int radius) {
+image boxBlur(const image &img, int radius) {
     if (radius < 1) {
-        throw std::invalid_argument("INVLID RADIUS");
+        throw std::invalid_argument("Invalid Radius");
     }
-    std::vector<std::vector<float>> kernel = genKernel(radius);
     int kernelSize = 2 * radius + 1;
+    float weight = 1.0f / kernelSize;
     int center = kernelSize / 2;
     image result(img.getWidth(), img.getHeight());
+    image inter(img.getWidth(), img.getHeight());
     for (std::size_t y = 0; y < img.getHeight(); y++) {
         for (std::size_t x = 0; x < img.getWidth(); x++) {
-            float r = 0;
-            float g = 0;
-            float b = 0;
-            float a = 0;
+            float r = 0.0f;
+            float g = 0.0f;
+            float b = 0.0f;
+            float a = 0.0f;
+            for (int kx = 0; kx < kernelSize; kx++) {
+                int offset = kx - center;
+                int imgX = static_cast<int>(x) + offset;
+                imgX = std::clamp(imgX, 0, static_cast<int>(img.getWidth()) - 1);
+                const pixel p = img.at(imgX, y);
+                r += p.r * weight;
+                g += p.g * weight;
+                b += p.b * weight;
+                a += p.a * weight;
+            }
+            inter.at(x, y) = {r, g, b, a};
+        }
+    }
+    for (std::size_t y = 0; y < img.getHeight(); y++) {
+        for (std::size_t x = 0; x < img.getWidth(); x++) {
+            float r = 0.0f;
+            float g = 0.0f;
+            float b = 0.0f;
+            float a = 0.0f;
             for (int ky = 0; ky < kernelSize; ky++) {
-                for (int kx = 0; kx < kernelSize; kx++) {
-                    int offsetX = kx - center;
-                    int offsetY = ky - center;
-                    int imageX = static_cast<int>(x) + offsetX;
-                    int imageY = static_cast<int>(y) + offsetY;
-                    imageX = std::clamp(imageX, 0, static_cast<int>(img.getWidth()) - 1);
-                    imageY = std::clamp(imageY, 0, static_cast<int>(img.getHeight()) - 1);
-                    const pixel &p = img.at(imageX, imageY);
-                    const float &weight = kernel[ky][kx];
-                    r += p.r * weight;
-                    g += p.g * weight;
-                    b += p.b * weight;
-                    a += p.a * weight;
-                }
+                int offset = ky - center;
+                int imgY = static_cast<int>(y) + offset;
+                imgY = std::clamp(imgY, 0, static_cast<int>(img.getHeight()) - 1);
+                const pixel p = inter.at(x, imgY);
+                r += p.r * weight;
+                g += p.g * weight;
+                b += p.b * weight;
+                a += p.a * weight;
             }
             result.at(x, y) = {r, g, b, a};
         }
