@@ -1,8 +1,6 @@
 #include "effect.hpp"
 #include "image.hpp"
 #include "image_io.hpp"
-#include <chrono>
-#include <iostream>
 #include <string>
 
 int main() {

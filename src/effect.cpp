@@ -180,6 +180,7 @@ image boxBlur(const image &img, int radius) {
     int center = kernelSize / 2;
     image result(img.getWidth(), img.getHeight());
     image inter(img.getWidth(), img.getHeight());
+
     for (std::size_t y = 0; y < img.getHeight(); y++) {
         for (std::size_t x = 0; x < img.getWidth(); x++) {
             float r = 0.0f;
@@ -199,6 +200,7 @@ image boxBlur(const image &img, int radius) {
             inter.at(x, y) = {r, g, b, a};
         }
     }
+
     for (std::size_t y = 0; y < img.getHeight(); y++) {
         for (std::size_t x = 0; x < img.getWidth(); x++) {
             float r = 0.0f;
