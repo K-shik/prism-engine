@@ -117,8 +117,8 @@ Some areas of exploration and planned improvements include:
 
 ## License
 
-This project is currently under development. License information will be added separately.
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
 
 ---
 
-**Prism Engine** — Exploring image processing, parallel computing, and graphics programming with C++.
