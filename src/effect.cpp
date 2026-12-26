@@ -105,7 +105,6 @@ image rgbThreshold(const image &img, float r, float g, float b) {
             };
         }
     }
-
     return result;
 }
 
@@ -128,55 +127,114 @@ static inline std::vector<float> gen1DGaussKernel(int radius) {
     return kernel;
 }
 
-image sepGaussBlur(const image &img, int radius) {
+static void tileGaussBlur(const image &img, image &result, tile &t, int radius,
+                          std::vector<float> &kernel, bool hor) {
+    int kernelSize = 2 * radius + 1;
+    int center = kernelSize / 2;
+    if (hor) {
+        for (std::size_t y = t.y; y < t.y + t.height; y++) {
+            for (std::size_t x = t.x; x < t.x + t.width; x++) {
+                float r = 0.0f;
+                float g = 0.0f;
+                float b = 0.0f;
+                float a = 0.0f;
+                for (int kx = 0; kx < kernelSize; kx++) {
+                    int offset = kx - center;
+                    int imgX = static_cast<int>(x) + offset;
+                    imgX = std::clamp(imgX, 0, static_cast<int>(img.getWidth()) - 1);
+                    const pixel &p = img.at(imgX, y);
+                    float weight = kernel[kx];
+                    r += p.r * weight;
+                    g += p.g * weight;
+                    b += p.b * weight;
+                    a += p.a * weight;
+                }
+                result.at(x, y) = {r, g, b, a};
+            }
+        }
+    } else {
+        for (std::size_t y = t.y; y < t.y + t.height; y++) {
+            for (std::size_t x = t.x; x < t.x + t.width; x++) {
+                float r = 0.0f;
+                float g = 0.0f;
+                float b = 0.0f;
+                float a = 0.0f;
+                for (int ky = 0; ky < kernelSize; ky++) {
+                    int offset = ky - center;
+                    int imgY = static_cast<int>(y) + offset;
+                    imgY = std::clamp(imgY, 0, static_cast<int>(img.getHeight()) - 1);
+                    const pixel &p = img.at(x, imgY);
+                    float weight = kernel[ky];
+                    r += p.r * weight;
+                    g += p.g * weight;
+                    b += p.b * weight;
+                    a += p.a * weight;
+                }
+                result.at(x, y) = {r, g, b, a};
+            }
+        }
+    }
+}
+
+image gaussBlur(const image &img, int radius) {
     if (radius < 1) {
         throw std::invalid_argument("INVLID RADIUS");
     }
-    std::vector kernel = gen1DGaussKernel(radius);
-    int kernelSize = 2 * radius + 1;
-    int center = kernelSize / 2;
+    std::vector<float> kernel = gen1DGaussKernel(radius);
     image result(img.getWidth(), img.getHeight());
     image inter(img.getWidth(), img.getHeight());
-    for (std::size_t y = 0; y < img.getHeight(); y++) {
-        for (std::size_t x = 0; x < img.getWidth(); x++) {
-            float r = 0;
-            float g = 0;
-            float b = 0;
-            float a = 0;
-            for (int kx = 0; kx < kernelSize; kx++) {
-                int offset = kx - center;
-                int imgX = static_cast<int>(x) + offset;
-                imgX = std::clamp(imgX, 0, static_cast<int>(img.getWidth()) - 1);
-                const pixel &p = img.at(imgX, y);
-                float weight = kernel[kx];
-                r += p.r * weight;
-                g += p.g * weight;
-                b += p.b * weight;
-                a += p.a * weight;
-            }
-            inter.at(x, y) = {r, g, b, a};
-        }
+    std::vector<tile> tiles = genTiles(img.getWidth(), img.getHeight(), 256, 256);
+    if (tiles.empty()) {
+        return img;
     }
-    for (std::size_t y = 0; y < img.getHeight(); y++) {
-        for (std::size_t x = 0; x < img.getWidth(); x++) {
-            float r = 0;
-            float g = 0;
-            float b = 0;
-            float a = 0;
-            for (int ky = 0; ky < kernelSize; ky++) {
-                int offset = ky - center;
-                int imgY = static_cast<int>(y) + offset;
-                imgY = std::clamp(imgY, 0, static_cast<int>(img.getHeight()) - 1);
-                const pixel &p = inter.at(x, imgY);
-                float weight = kernel[ky];
-                r += p.r * weight;
-                g += p.g * weight;
-                b += p.b * weight;
-                a += p.a * weight;
-            }
-            result.at(x, y) = {r, g, b, a};
-        }
+    unsigned int threadCount = std::thread::hardware_concurrency();
+    if (threadCount == 0) {
+        threadCount = 1;
     }
+    threadCount = std::min(threadCount, static_cast<unsigned int>(tiles.size()));
+    std::size_t tilesPerThread = tiles.size() / threadCount;
+    std::size_t remainder = tiles.size() % threadCount;
+
+    std::vector<std::thread> workers;
+
+    std::size_t start = 0;
+    for (unsigned int i = 0; i < threadCount; i++) {
+        std::size_t count = tilesPerThread + (i < remainder ? 1 : 0);
+        std::size_t end = start + count;
+
+        workers.emplace_back([&, start, end]() {
+            for (std::size_t j = start; j < end; j++) {
+                tileGaussBlur(img, inter, tiles[j], radius, kernel, true);
+            }
+        });
+
+        start = end;
+    }
+
+    for (auto &worker : workers) {
+        worker.join();
+    }
+
+    workers.clear();
+    start = 0;
+
+    for (unsigned int i = 0; i < threadCount; i++) {
+        std::size_t count = tilesPerThread + (i < remainder ? 1 : 0);
+        std::size_t end = start + count;
+
+        workers.emplace_back([&, start, end]() {
+            for (std::size_t j = start; j < end; j++) {
+                tileGaussBlur(inter, result, tiles[j], radius, kernel, false);
+            }
+        });
+
+        start = end;
+    }
+
+    for (auto &worker : workers) {
+        worker.join();
+    }
+
     return result;
 }
 

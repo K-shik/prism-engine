@@ -55,6 +55,8 @@ static image applyEffects(const image &original, const std::vector<AppliedEffect
             current = grayscale(current);
         } else if (effect.name == "Box Blur") {
             current = boxBlur(current, effect.radius);
+        } else if (effect.name == "Gaussian Blur") {
+            current = gaussBlur(current, effect.radius);
         }
     }
 
@@ -102,7 +104,8 @@ int main(int argc, char *argv[]) {
 
     SDL_Texture *texture = makeTexture(renderer, current);
 
-    int radius = 3;
+    int boxBlurRadius = 3;
+    int gaussBlurRadius = 3;
     float zoom = 1.0f;
     bool running = true;
 
@@ -150,10 +153,20 @@ int main(int argc, char *argv[]) {
         ImGui::Spacing();
 
         ImGui::Text("Box Blur Radius");
-        ImGui::SliderInt("##NewBlurRadius", &radius, 1, 25);
+        ImGui::SliderInt("##NewBoxBlurRadius", &boxBlurRadius, 1, 25);
 
         if (ImGui::Button("Box Blur", {-1, 35})) {
-            appliedEffects.push_back({"Box Blur", radius});
+            appliedEffects.push_back({"Box Blur", boxBlurRadius});
+            rebuild = true;
+        }
+
+        ImGui::Spacing();
+
+        ImGui::Text("Gaussian Blur Radius");
+        ImGui::SliderInt("##NewGaussBlurRadius", &gaussBlurRadius, 1, 25);
+
+        if (ImGui::Button("Gaussian Blur", {-1, 35})) {
+            appliedEffects.push_back({"Gaussian Blur", gaussBlurRadius});
             rebuild = true;
         }
 
@@ -195,7 +208,8 @@ int main(int argc, char *argv[]) {
 
             ImGui::Text("%zu. %s", i + 1, appliedEffects[i].name.c_str());
 
-            if (appliedEffects[i].name == "Box Blur") {
+            if (appliedEffects[i].name == "Box Blur" || appliedEffects[i].name == "Gaussian Blur") {
+
                 if (ImGui::SliderInt("Radius", &appliedEffects[i].radius, 1, 25)) {
                     rebuild = true;
                 }
